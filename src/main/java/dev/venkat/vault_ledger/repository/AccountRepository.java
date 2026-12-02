@@ -39,4 +39,10 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     );
 
     Optional<Account> findByUser(User user);
+
+    @Query("""
+    SELECT COALESCE(MAX(a.id), 0L)
+    FROM Account a
+    """)
+    long findMaxAccountId();
 }

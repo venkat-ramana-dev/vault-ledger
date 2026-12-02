@@ -151,20 +151,11 @@ public class AccountService {
 
 
     private String generateAccountNumber() {
-        int maxRetries = 3;
-        for (int i = 0; i < maxRetries; i++) {
-            long randomNum = java.util.concurrent.ThreadLocalRandom.current().nextLong(1_000_000_000L, 10_000_000_000L);
-            String accountNumber = "ACC" + randomNum;
 
-            if (!accountRepository.existsByAccountNumber(accountNumber)) {
-                return accountNumber;
-            } else {
-                log.warn("Account number collision detected for {}. Retrying... (Attempt {}/{})",
-                        accountNumber, i + 1, maxRetries);
-            }
-        }
+        long maxId = accountRepository.findMaxAccountId();
 
-        log.error("CRITICAL: Failed to generate a unique account number after {} attempts. Is the database full?", maxRetries);
-        throw new IllegalStateException("System busy: Could not generate a unique account number.");
+        long nextNumber = maxId + 1L + 1_000_000_000L;
+
+        return "ACC" + nextNumber;
     }
 }
