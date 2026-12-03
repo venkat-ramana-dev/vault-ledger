@@ -22,6 +22,8 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -462,66 +464,66 @@ class AccountServiceTest {
                     .createdAt(user.getCreatedAt())
                     .build();
 
-            List<Account> accounts = List.of(
-                    firstAccount,
-                    secondAccount
+            List<Account> accounts = List.of(firstAccount, secondAccount);
+
+            Pageable pageable = PageRequest.of(
+                    0, 10, Sort.by(Sort.Direction.DESC, "createdAt")
             );
 
-            AccountBalanceProjection firstBalance =
-                    mock(AccountBalanceProjection.class);
+            Page<Account> accountPage = new PageImpl<>(accounts, pageable, 2);
 
-            AccountBalanceProjection secondBalance =
-                    mock(AccountBalanceProjection.class);
+            AccountBalanceProjection firstBalance = mock(AccountBalanceProjection.class);
+            AccountBalanceProjection secondBalance = mock(AccountBalanceProjection.class);
 
-            when(firstBalance.getAccountId())
-                    .thenReturn(1L);
+            when(firstBalance.getAccountId()).thenReturn(1L);
+            when(firstBalance.getBalance()).thenReturn(new BigDecimal("1000.00"));
 
-            when(firstBalance.getBalance())
-                    .thenReturn(new BigDecimal("1000.00"));
+            when(secondBalance.getAccountId()).thenReturn(2L);
+            when(secondBalance.getBalance()).thenReturn(new BigDecimal("2500.00"));
 
-            when(secondBalance.getAccountId())
-                    .thenReturn(2L);
-
-            when(secondBalance.getBalance())
-                    .thenReturn(new BigDecimal("2500.00"));
-
-            when(accountRepository.findAll())
-                    .thenReturn(accounts);
+            when(accountRepository.findAll(
+                    any(Specification.class),
+                    any(Pageable.class)
+            )).thenReturn(accountPage);
 
             when(transactionService.getAccountBalances(anyList()))
-                    .thenReturn(List.of(
-                            firstBalance,
-                            secondBalance
-                    ));
+                    .thenReturn(List.of(firstBalance, secondBalance));
 
             // Act
-            List<AccountDto> result =
-                    accountService.getAllAccounts();
+            Page<AccountDto> result = accountService.getAllAccounts(
+                    null, null, null, 0, 10, "createdAt", "DESC"
+            );
 
             // Assert
-            assertEquals(2, result.size());
+            assertEquals(2, result.getContent().size());
 
             assertEquals(
                     new BigDecimal("1000.00"),
-                    result.get(0).balance()
+                    result.getContent().get(0).balance()
             );
 
             assertEquals(
                     new BigDecimal("2500.00"),
-                    result.get(1).balance()
+                    result.getContent().get(1).balance()
             );
 
             assertEquals(
                     firstAccount.getAccountNumber(),
-                    result.get(0).accountNumber()
+                    result.getContent().get(0).accountNumber()
             );
 
             assertEquals(
                     secondAccount.getAccountNumber(),
-                    result.get(1).accountNumber()
+                    result.getContent().get(1).accountNumber()
             );
 
-            verify(accountRepository).findAll();
+            assertEquals(2, result.getTotalElements());
+            assertEquals(1, result.getTotalPages());
+
+            verify(accountRepository).findAll(
+                    any(Specification.class),
+                    eq(pageable)
+            );
 
             verify(transactionService)
                     .getAccountBalances(accountIdsCaptor.capture());
@@ -533,20 +535,32 @@ class AccountServiceTest {
         }
 
         @Test
-        void shouldReturnEmptyListWhenNoAccountsExist() {
+        void shouldReturnEmptyPageWhenNoAccountsExist() {
 
             // Arrange
-            when(accountRepository.findAll())
-                    .thenReturn(List.of());
+            Pageable pageable = PageRequest.of(
+                    0, 10, Sort.by(Sort.Direction.DESC, "createdAt")
+            );
+
+            Page<Account> emptyPage = Page.empty(pageable);
+
+            when(accountRepository.findAll(
+                    any(Specification.class),
+                    any(Pageable.class)
+            )).thenReturn(emptyPage);
 
             // Act
-            List<AccountDto> result =
-                    accountService.getAllAccounts();
+            Page<AccountDto> result = accountService.getAllAccounts(
+                    null, null, null, 0, 10, "createdAt", "DESC"
+            );
 
             // Assert
             assertTrue(result.isEmpty());
 
-            verify(accountRepository).findAll();
+            verify(accountRepository).findAll(
+                    any(Specification.class),
+                    eq(pageable)
+            );
 
             verify(transactionService, never())
                     .getAccountBalances(anyList());
@@ -558,25 +572,39 @@ class AccountServiceTest {
             // Arrange
             Account account = createAccount();
 
-            when(accountRepository.findAll())
-                    .thenReturn(List.of(account));
+            Pageable pageable = PageRequest.of(
+                    0, 10, Sort.by(Sort.Direction.DESC, "createdAt")
+            );
+
+            Page<Account> accountPage = new PageImpl<>(
+                    List.of(account), pageable, 1
+            );
+
+            when(accountRepository.findAll(
+                    any(Specification.class),
+                    any(Pageable.class)
+            )).thenReturn(accountPage);
 
             when(transactionService.getAccountBalances(List.of(1L)))
                     .thenReturn(List.of());
 
             // Act
-            List<AccountDto> result =
-                    accountService.getAllAccounts();
+            Page<AccountDto> result = accountService.getAllAccounts(
+                    null, null, null, 0, 10, "createdAt", "DESC"
+            );
 
             // Assert
-            assertEquals(1, result.size());
+            assertEquals(1, result.getContent().size());
 
             assertEquals(
                     BigDecimal.ZERO,
-                    result.get(0).balance()
+                    result.getContent().get(0).balance()
             );
 
-            verify(accountRepository).findAll();
+            verify(accountRepository).findAll(
+                    any(Specification.class),
+                    eq(pageable)
+            );
 
             verify(transactionService)
                     .getAccountBalances(List.of(1L));
