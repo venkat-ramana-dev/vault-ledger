@@ -6,17 +6,20 @@ import dev.venkat.vault_ledger.enums.AccountStatus;
 import dev.venkat.vault_ledger.enums.UserRole;
 import dev.venkat.vault_ledger.repository.AccountRepository;
 import dev.venkat.vault_ledger.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Optional;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class VaultInitializer implements CommandLineRunner {
 
     private final AccountRepository accountRepository;
@@ -39,13 +42,8 @@ public class VaultInitializer implements CommandLineRunner {
     @Value("${bootstrap.admin.password}")
     private String adminPassword;
 
-    public VaultInitializer(AccountRepository accountRepository, UserRepository userRepository, PasswordEncoder passwordEncoder) {
-        this.accountRepository = accountRepository;
-        this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
-    }
-
     @Override
+    @Transactional
     public void run(String... args) throws Exception {
 
         Optional<Account> vault = accountRepository.findByAccountNumber(SYSTEM_VAULT_ACCOUNT_NUMBER);

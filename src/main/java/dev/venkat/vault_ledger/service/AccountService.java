@@ -7,15 +7,19 @@ import dev.venkat.vault_ledger.entity.Account;
 import dev.venkat.vault_ledger.entity.User;
 import dev.venkat.vault_ledger.enums.AccountStatus;
 import dev.venkat.vault_ledger.enums.TransactionType;
-import dev.venkat.vault_ledger.exception.AccountClosedException;
-import dev.venkat.vault_ledger.exception.AccountClosureException;
-import dev.venkat.vault_ledger.exception.AccountNotFoundException;
+import dev.venkat.vault_ledger.exception.*;
 import dev.venkat.vault_ledger.mapper.AccountMapper;
 import dev.venkat.vault_ledger.projection.AccountBalanceProjection;
 import dev.venkat.vault_ledger.repository.AccountRepository;
+import dev.venkat.vault_ledger.specification.AccountSpecifications;
 import dev.venkat.vault_ledger.util.TransactionDescriptionUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +39,9 @@ public class AccountService {
     private final SecurityService securityService;
 
     private final AccountAuthorizationService accountAuthorizationService;
+
+    private static final Set<String> ALLOWED_SORT_FIELDS =
+            Set.of("createdAt", "accountNumber", "accountHolderName", "accountStatus");
 
     @Transactional
     public AccountDto createAccount(User user, CreateAccountRequestDto createAccountRequestDto) {
@@ -95,34 +102,92 @@ public class AccountService {
     }
 
     @Transactional(readOnly = true)
-    public List<AccountDto> getAllAccounts() {
+    public Page<AccountDto> getAllAccounts(
+            String accountStatus,
+            Instant startDate,
+            Instant endDate,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    ) {
 
-        List<Account> accounts = accountRepository.findAll();
+        AccountStatus status = null;
+
+        if (accountStatus != null && !accountStatus.isBlank()) {
+            try {
+                status = AccountStatus.valueOf(accountStatus.trim().toUpperCase());
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException(
+                        "Invalid account status: " + accountStatus
+                );
+            }
+        }
+
+        if (!ALLOWED_SORT_FIELDS.contains(sortBy)) {
+            throw new IllegalArgumentException(
+                    "Invalid sort field. Allowed fields: " + ALLOWED_SORT_FIELDS
+            );
+        }
+
+        Sort.Direction direction;
+
+        try {
+            direction = Sort.Direction.fromString(sortDir);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(
+                    "sortDir must be either ASC or DESC."
+            );
+        }
+
+        if (page < 0) {
+            throw new InvalidPageRangeException("Page cannot be negative.");
+        }
+
+        if (size <= 0 || size > 100) {
+            throw new InvalidSizeRangeException("Size can be only from 1 to 100.");
+        }
+
+        if (startDate != null && endDate != null
+                && startDate.isAfter(endDate)) {
+            throw new InvalidDateRangeException(
+                    "Start date cannot be after end date."
+            );
+        }
+
+        Pageable pageable = PageRequest.of(
+                page, size, Sort.by(direction, sortBy)
+        );
+
+        Specification<Account> spec = Specification.allOf(
+                AccountSpecifications.accountStatus(status),
+                AccountSpecifications.dateBetween(startDate, endDate)
+        );
+
+        Page<Account> accounts = accountRepository.findAll(spec, pageable);
 
         if (accounts.isEmpty()) {
-            return new ArrayList<>();
+            return Page.empty(pageable);
         }
 
-        List<Long> accountIds = new ArrayList<>();
-        for (Account account : accounts) {
-            accountIds.add(account.getId());
-        }
+        List<Long> accountIds = accounts.getContent()
+                .stream()
+                .map(Account::getId)
+                .toList();
 
-        List<AccountBalanceProjection> balances = transactionService.getAccountBalances(accountIds);
+        List<AccountBalanceProjection> balances =
+                transactionService.getAccountBalances(accountIds);
 
         Map<Long, BigDecimal> balanceMap = new HashMap<>();
-        for (AccountBalanceProjection b : balances) {
-            balanceMap.put(b.getAccountId(), b.getBalance());
+
+        for (AccountBalanceProjection balance : balances) {
+            balanceMap.put(balance.getAccountId(), balance.getBalance());
         }
 
-        List<AccountDto> result = new ArrayList<>();
-        for (Account account : accounts) {
-            BigDecimal balance = balanceMap.getOrDefault(account.getId(), BigDecimal.ZERO);
-            AccountDto dto = AccountMapper.mapToAccountDto(account, balance);
-            result.add(dto);
-        }
-
-        return result;
+        return accounts.map(account -> AccountMapper.mapToAccountDto(
+                account,
+                balanceMap.getOrDefault(account.getId(), BigDecimal.ZERO)
+        ));
     }
 
     @Transactional
@@ -151,20 +216,11 @@ public class AccountService {
 
 
     private String generateAccountNumber() {
-        int maxRetries = 3;
-        for (int i = 0; i < maxRetries; i++) {
-            long randomNum = java.util.concurrent.ThreadLocalRandom.current().nextLong(1_000_000_000L, 10_000_000_000L);
-            String accountNumber = "ACC" + randomNum;
 
-            if (!accountRepository.existsByAccountNumber(accountNumber)) {
-                return accountNumber;
-            } else {
-                log.warn("Account number collision detected for {}. Retrying... (Attempt {}/{})",
-                        accountNumber, i + 1, maxRetries);
-            }
-        }
+        long maxId = accountRepository.findMaxAccountId();
 
-        log.error("CRITICAL: Failed to generate a unique account number after {} attempts. Is the database full?", maxRetries);
-        throw new IllegalStateException("System busy: Could not generate a unique account number.");
+        long nextNumber = maxId + 1L + 1_000_000_000L;
+
+        return "ACC" + nextNumber;
     }
 }

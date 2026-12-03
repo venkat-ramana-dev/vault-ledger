@@ -18,6 +18,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -108,7 +110,7 @@ class AccountControllerTest {
     class GetAllAccountsTests {
 
         @Test
-        @DisplayName("Should return all accounts")
+        @DisplayName("Should return accounts with pagination")
         void getAllAccounts_ReturnsAccounts()
                 throws Exception {
 
@@ -120,53 +122,68 @@ class AccountControllerTest {
                     new BigDecimal("2500")
             );
 
-            List<AccountDto> accounts =
-                    List.of(accountDto, secondAccount);
+            List<AccountDto> accounts = List.of(accountDto, secondAccount);
 
-            when(accountService.getAllAccounts())
-                    .thenReturn(accounts);
+            Page<AccountDto> accountPage = new PageImpl<>(
+                    accounts,
+                    PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt")),
+                    2
+            );
+
+            when(accountService.getAllAccounts(
+                    null, null, null, 0, 10, "createdAt", "DESC"
+            )).thenReturn(accountPage);
 
             // Act & Assert
-            mockMvc.perform(
-                            get("/accounts/all")
-                    )
+            mockMvc.perform(get("/accounts/all"))
                     .andExpect(status().isOk())
                     .andExpect(content().contentTypeCompatibleWith(
-                            "application/json"
+                            MediaType.APPLICATION_JSON
                     ))
-                    .andExpect(jsonPath("$.length()")
-                            .value(2))
-                    .andExpect(jsonPath("$[0].accountNumber")
+                    .andExpect(jsonPath("$.content.length()").value(2))
+                    .andExpect(jsonPath("$.content[0].accountNumber")
                             .value(accountNumber))
-                    .andExpect(jsonPath("$[0].balance")
-                            .value(1000))
-                    .andExpect(jsonPath("$[1].accountNumber")
+                    .andExpect(jsonPath("$.content[0].balance").value(1000))
+                    .andExpect(jsonPath("$.content[1].accountNumber")
                             .value("ACC9876543210"))
-                    .andExpect(jsonPath("$[1].balance")
-                            .value(2500));
+                    .andExpect(jsonPath("$.content[1].balance").value(2500))
+                    .andExpect(jsonPath("$.totalElements").value(2))
+                    .andExpect(jsonPath("$.totalPages").value(1))
+                    .andExpect(jsonPath("$.number").value(0))
+                    .andExpect(jsonPath("$.size").value(10));
 
-            verify(accountService).getAllAccounts();
+            verify(accountService).getAllAccounts(
+                    null, null, null, 0, 10, "createdAt", "DESC"
+            );
+
             verifyNoMoreInteractions(accountService);
         }
 
         @Test
-        @DisplayName("Should return empty list when no accounts exist")
-        void getAllAccounts_WhenNoAccounts_ReturnsEmptyList()
+        @DisplayName("Should return empty page when no accounts exist")
+        void getAllAccounts_WhenNoAccounts_ReturnsEmptyPage()
                 throws Exception {
 
             // Arrange
-            when(accountService.getAllAccounts())
-                    .thenReturn(List.of());
+            Page<AccountDto> emptyPage = Page.empty(
+                    PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt"))
+            );
+
+            when(accountService.getAllAccounts(
+                    null, null, null, 0, 10, "createdAt", "DESC"
+            )).thenReturn(emptyPage);
 
             // Act & Assert
-            mockMvc.perform(
-                            get("/accounts/all")
-                    )
+            mockMvc.perform(get("/accounts/all"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.length()")
-                            .value(0));
+                    .andExpect(jsonPath("$.content.length()").value(0))
+                    .andExpect(jsonPath("$.totalElements").value(0))
+                    .andExpect(jsonPath("$.totalPages").value(0));
 
-            verify(accountService).getAllAccounts();
+            verify(accountService).getAllAccounts(
+                    null, null, null, 0, 10, "createdAt", "DESC"
+            );
+
             verifyNoMoreInteractions(accountService);
         }
     }

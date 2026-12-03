@@ -6,6 +6,8 @@ spring:
     url: jdbc:postgresql://localhost:5433/${POSTGRES_DB}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
+    hikari:
+      connection-init-sql: "SET lock_timeout = '5s'"
 
   jpa:
     hibernate:

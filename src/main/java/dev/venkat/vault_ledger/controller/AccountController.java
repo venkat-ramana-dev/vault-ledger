@@ -35,9 +35,23 @@ public class AccountController {
     }
 
     @GetMapping("/all")
-    public ResponseEntity<List<AccountDto>> getAllAccounts() {
-        List<AccountDto> accountDtos = accountService.getAllAccounts();
-        return ResponseEntity.ok(accountDtos);
+    public ResponseEntity<Page<AccountDto>> getAllAccounts(
+            @RequestParam(required = false) String accountStatus,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant startDate,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant endDate,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "DESC") String sortDir
+    ) {
+        Page<AccountDto> accounts = accountService.getAllAccounts(
+                accountStatus, startDate, endDate,
+                page, size, sortBy, sortDir
+        );
+
+        return ResponseEntity.ok(accounts);
     }
 
     @PatchMapping("/{accountNumber}/close")
