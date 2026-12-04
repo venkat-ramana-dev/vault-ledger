@@ -30,7 +30,7 @@ public class TransactionHeader {
     private TransactionType transactionType;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "original_transaction_header_id", updatable = false, unique = true)
+    @JoinColumn(name = "original_transaction_id", updatable = false, unique = true)
     private TransactionHeader originalTransactionHeader;
 
     @Column(name = "created_at", nullable = false, updatable = false)
