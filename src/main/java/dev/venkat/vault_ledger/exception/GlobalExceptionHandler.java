@@ -268,6 +268,22 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.NOT_FOUND);
     }
 
+    @ExceptionHandler(ReversalNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleReversalNotFound(
+            ReversalNotFoundException ex, WebRequest request) {
+
+        ErrorResponse error = new ErrorResponse(
+                Instant.now(),
+                HttpStatus.NOT_FOUND.value(),
+                "REVERSAL_NOT_FOUND",
+                ex.getMessage(),
+                request.getDescription(false).replace("uri=", "")
+        );
+
+        log.warn(ex.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.NOT_FOUND);
+    }
+
     @ExceptionHandler(InvalidReversalException.class)
     public ResponseEntity<ErrorResponse> handleInvalidReversal(
             InvalidReversalException ex, WebRequest request) {
@@ -276,6 +292,22 @@ public class GlobalExceptionHandler {
                 Instant.now(),
                 HttpStatus.BAD_REQUEST.value(),
                 "INVALID_REVERSAL",
+                ex.getMessage(),
+                request.getDescription(false).replace("uri=", "")
+        );
+
+        log.warn(ex.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
+
+    @ExceptionHandler(ReversalExpiredException.class)
+    public ResponseEntity<ErrorResponse> handleReversalExpired(
+            ReversalExpiredException ex, WebRequest request) {
+
+        ErrorResponse error = new ErrorResponse(
+                Instant.now(),
+                HttpStatus.BAD_REQUEST.value(),
+                "REVERSAL_EXPIRED",
                 ex.getMessage(),
                 request.getDescription(false).replace("uri=", "")
         );
