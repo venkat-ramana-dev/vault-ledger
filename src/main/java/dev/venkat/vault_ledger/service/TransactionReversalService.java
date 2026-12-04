@@ -103,6 +103,32 @@ public class TransactionReversalService {
         return toReversalResponseDto(savedTransactionReversal, entries, savedTransactionReversal.getStatus());
     }
 
+    @Transactional(readOnly = true)
+    public ReversalResponseDto getReversal(UUID reversalId) {
+        User currentUser = getCurrentUser();
+
+        TransactionReversal reversal = transactionReversalRepository.findByReferenceId(reversalId)
+                .orElseThrow(() -> new ReversalNotFoundException("Reversal request not found: " + reversalId));
+
+        TransferEntries entries = resolveTransferEntries(reversal.getOriginalTransaction().getId());
+
+        Long senderUserId = entries.debitEntry().getAccount().getUser().getId();
+        Long recipientUserId = entries.creditEntry().getAccount().getUser().getId();
+        if (!currentUser.getId().equals(senderUserId) && !currentUser.getId().equals(recipientUserId)) {
+            throw new UnauthorizedTransactionAccessException(
+                    "You do not have access to this reversal request.");
+        }
+
+        return toReversalResponseDto(reversal, entries, resolveEffectiveStatus(reversal));
+    }
+
+    private ReversalStatus resolveEffectiveStatus(TransactionReversal reversal) {
+        if (reversal.getStatus() == ReversalStatus.PENDING && Instant.now().isAfter(reversal.getExpiresAt())) {
+            return ReversalStatus.EXPIRED;
+        }
+        return reversal.getStatus();
+    }
+
     private User getCurrentUser() {
         String username = securityService.getCurrentUsername();
         return userRepository.findByUsername(username)
