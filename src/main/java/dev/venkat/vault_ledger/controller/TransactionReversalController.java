@@ -27,6 +27,12 @@ public class TransactionReversalController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @PostMapping("/reversal-requests/{reversalId}/approve")
+    public ResponseEntity<ReversalResponseDto> approveReversal(@PathVariable UUID reversalId) {
+        ReversalResponseDto response = transactionReversalService.approveReversal(reversalId);
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/reversal-requests/{reversalId}")
     public ResponseEntity<ReversalResponseDto> getReversal(@PathVariable UUID reversalId) {
         ReversalResponseDto response = transactionReversalService.getReversal(reversalId);

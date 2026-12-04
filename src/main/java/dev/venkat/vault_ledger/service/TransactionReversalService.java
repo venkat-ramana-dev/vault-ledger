@@ -36,6 +36,7 @@ public class TransactionReversalService {
     private final TransactionReversalRepository transactionReversalRepository;
     private final UserRepository userRepository;
     private final SecurityService securityService;
+    private final TransactionService transactionService;
 
     /**
      * Initiates a recipient-approved transfer reversal request for the given
@@ -101,6 +102,62 @@ public class TransactionReversalService {
                 savedTransactionReversal.getReferenceId(), currentUser.getUsername(), originalTransactionId);
 
         return toReversalResponseDto(savedTransactionReversal, entries, savedTransactionReversal.getStatus());
+    }
+
+    /**
+     * Approves a pending reversal request and synchronously posts the compensating double-entry
+     * transaction within the same database transaction.
+     */
+    @Transactional(noRollbackFor = ReversalExpiredException.class)
+    public ReversalResponseDto approveReversal(UUID reversalId) {
+        User currentUser = getCurrentUser();
+
+        TransactionReversal reversal = transactionReversalRepository.findByReferenceIdForUpdate(reversalId)
+                .orElseThrow(() -> new ReversalNotFoundException("Reversal request not found: " + reversalId));
+
+        TransactionHeader originalHeader = reversal.getOriginalTransaction();
+        if (originalHeader.getTransactionType() != TransactionType.TRANSFER) {
+            throw new InvalidReversalException("Only TRANSFER transactions can be reversed.");
+        }
+
+        TransferEntries entries = resolveTransferEntries(originalHeader.getId());
+
+        if (!entries.creditEntry().getAccount().getUser().getId().equals(currentUser.getId())) {
+            throw new UnauthorizedTransactionAccessException(
+                    "Only the original recipient can approve this reversal request.");
+        }
+
+        if (reversal.getStatus() == ReversalStatus.APPROVED) {
+            throw new ReversalConflictException("Reversal request has already been approved.");
+        }
+        if (reversal.getStatus() == ReversalStatus.EXPIRED) {
+            throw new ReversalExpiredException("Reversal request has expired.");
+        }
+
+        Instant now = Instant.now();
+        if (now.isAfter(reversal.getExpiresAt())) {
+            reversal.setStatus(ReversalStatus.EXPIRED);
+            transactionReversalRepository.save(reversal);
+            throw new ReversalExpiredException("Reversal request has expired.");
+        }
+
+        TransactionHeader reversalHeader = transactionService.reverseTransfer(
+                entries.creditEntry().getAccount().getAccountNumber(),
+                entries.debitEntry().getAccount().getAccountNumber(),
+                entries.debitEntry().getAmount(),
+                originalHeader
+        );
+
+        reversal.setStatus(ReversalStatus.APPROVED);
+        reversal.setRespondedBy(currentUser);
+        reversal.setRespondedAt(now);
+        reversal.setReversalTransaction(reversalHeader);
+
+        TransactionReversal saved = transactionReversalRepository.save(reversal);
+        log.info("Reversal request {} approved by {}. Reversal transaction: {}",
+                saved.getReferenceId(), currentUser.getUsername(), reversalHeader.getReferenceId());
+
+        return toReversalResponseDto(saved, entries, ReversalStatus.APPROVED);
     }
 
     @Transactional(readOnly = true)

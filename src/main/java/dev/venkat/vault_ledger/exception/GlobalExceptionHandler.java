@@ -300,6 +300,22 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
     }
 
+    @ExceptionHandler(ReversalExpiredException.class)
+    public ResponseEntity<ErrorResponse> handleReversalExpired(
+            ReversalExpiredException ex, WebRequest request) {
+
+        ErrorResponse error = new ErrorResponse(
+                Instant.now(),
+                HttpStatus.BAD_REQUEST.value(),
+                "REVERSAL_EXPIRED",
+                ex.getMessage(),
+                request.getDescription(false).replace("uri=", "")
+        );
+
+        log.warn(ex.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
+
     @ExceptionHandler(ReversalConflictException.class)
     public ResponseEntity<ErrorResponse> handleReversalConflict(
             ReversalConflictException ex, WebRequest request) {
