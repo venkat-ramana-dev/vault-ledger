@@ -5,6 +5,7 @@ import dev.venkat.vault_ledger.enums.ReversalStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -38,6 +39,19 @@ public interface TransactionReversalRepository extends JpaRepository<Transaction
     List<TransactionReversal> findPendingForRecipient(
             @Param("username") String username,
             @Param("status") ReversalStatus status,
+            @Param("now") Instant now
+    );
+
+    @Modifying
+    @Query("""
+            UPDATE TransactionReversal r
+            SET r.status = :expiredStatus
+            WHERE r.status = :pendingStatus
+              AND r.expiresAt <= :now
+            """)
+    int expirePendingReversals(
+            @Param("pendingStatus") ReversalStatus pendingStatus,
+            @Param("expiredStatus") ReversalStatus expiredStatus,
             @Param("now") Instant now
     );
 }

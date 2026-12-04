@@ -105,7 +105,8 @@ public class TransactionReversalService {
     }
 
     /**
-     * Approves a pending reversal request and synchronously posts the compensating double-entry
+     * Approves a pending reversal request and synchronously posts the compensating
+     * double-entry
      * transaction within the same database transaction.
      */
     @Transactional(noRollbackFor = ReversalExpiredException.class)
@@ -116,15 +117,16 @@ public class TransactionReversalService {
                 .orElseThrow(() -> new ReversalNotFoundException("Reversal request not found: " + reversalId));
 
         TransactionHeader originalHeader = reversal.getOriginalTransaction();
-        if (originalHeader.getTransactionType() != TransactionType.TRANSFER) {
-            throw new InvalidReversalException("Only TRANSFER transactions can be reversed.");
-        }
 
         TransferEntries entries = resolveTransferEntries(originalHeader.getId());
 
         if (!entries.creditEntry().getAccount().getUser().getId().equals(currentUser.getId())) {
             throw new UnauthorizedTransactionAccessException(
-                    "Only the original recipient can approve this reversal request.");
+                    "Only the original recipient can approve this request.");
+        }
+
+        if (originalHeader.getTransactionType() != TransactionType.TRANSFER) {
+            throw new InvalidReversalException("Only TRANSFER transactions can be reversed.");
         }
 
         if (reversal.getStatus() == ReversalStatus.APPROVED) {
@@ -145,8 +147,7 @@ public class TransactionReversalService {
                 entries.creditEntry().getAccount().getAccountNumber(),
                 entries.debitEntry().getAccount().getAccountNumber(),
                 entries.debitEntry().getAmount(),
-                originalHeader
-        );
+                originalHeader);
 
         reversal.setStatus(ReversalStatus.APPROVED);
         reversal.setRespondedBy(currentUser);
