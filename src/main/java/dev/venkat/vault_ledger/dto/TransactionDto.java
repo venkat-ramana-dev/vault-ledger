@@ -6,9 +6,11 @@ import lombok.Builder;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 
 @Builder
-public record TransactionDto(TransactionType transactionType,
+public record TransactionDto(UUID transactionId,
+                             TransactionType transactionType,
                              EntryDirection entryDirection,
                              BigDecimal amount,
                              Instant createdAt) { }

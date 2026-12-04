@@ -29,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -76,6 +77,7 @@ public class TransactionService {
                 accountNumber,
                 amountDto.amount());
         return TransactionDto.builder()
+                .transactionId(savedTransactionHeader.getReferenceId())
                 .transactionType(TransactionType.DEPOSIT)
                 .entryDirection(EntryDirection.CREDIT)
                 .amount(amountDto.amount())
@@ -119,6 +121,7 @@ public class TransactionService {
                 accountNumber,
                 amountDto.amount());
         return TransactionDto.builder()
+                .transactionId(savedTransactionHeader.getReferenceId())
                 .transactionType(TransactionType.WITHDRAWAL)
                 .entryDirection(EntryDirection.DEBIT)
                 .amount(amountDto.amount())
@@ -183,6 +186,7 @@ public class TransactionService {
                 amountDto.amount());
 
         return TransferTransactionDto.builder()
+                .transactionId(savedTransactionHeader.getReferenceId())
                 .fromAccountNumber(fromAccountNumber)
                 .fromAccountHolderName(fromAccount.getAccountHolderName())
                 .transactionType(TransactionType.TRANSFER)
@@ -215,6 +219,7 @@ public class TransactionService {
         Instant createdAt = Instant.now();
 
         TransactionHeader transactionHeader = TransactionHeader.builder()
+                .referenceId(UUID.randomUUID())
                 .transactionType(transactionType)
                 .createdAt(createdAt)
                 .build();
@@ -310,6 +315,7 @@ public class TransactionService {
         Page<TransactionEntry> entries = transactionEntryRepository.findAll(spec, pageable);
 
         return entries.map(entry -> TransactionHistoryDto.builder()
+                .transactionId(entry.getTransactionHeader().getReferenceId())
                 .transactionType(entry.getTransactionHeader().getTransactionType())
                 .entryDirection(entry.getEntryDirection())
                 .amount(entry.getAmount())
