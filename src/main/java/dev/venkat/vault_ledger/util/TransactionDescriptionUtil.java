@@ -34,4 +34,12 @@ public final class TransactionDescriptionUtil {
     public static String systemVaultWithdrawal(Account account) {
         return "System Vault Withdrawal - " + account.getAccountHolderName();
     }
+
+    public static String reversalTo(Account originalSender) {
+        return "Reversal to " + originalSender.getAccountHolderName();
+    }
+
+    public static String reversalFrom(Account originalReceiver) {
+        return "Reversal from " + originalReceiver.getAccountHolderName();
+    }
 }
