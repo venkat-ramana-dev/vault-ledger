@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -30,5 +31,11 @@ public class TransactionReversalController {
     public ResponseEntity<ReversalResponseDto> getReversal(@PathVariable UUID reversalId) {
         ReversalResponseDto response = transactionReversalService.getReversal(reversalId);
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/reversal-requests/pending")
+    public ResponseEntity<List<ReversalResponseDto>> getPendingReversals() {
+        List<ReversalResponseDto> pending = transactionReversalService.getPendingReversalsForRecipient();
+        return ResponseEntity.ok(pending);
     }
 }

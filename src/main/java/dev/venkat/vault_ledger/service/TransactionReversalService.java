@@ -119,7 +119,9 @@ public class TransactionReversalService {
                     "You do not have access to this reversal request.");
         }
 
-        return toReversalResponseDto(reversal, entries, resolveEffectiveStatus(reversal));
+        ReversalStatus reversalStatus = resolveEffectiveStatus(reversal);
+
+        return toReversalResponseDto(reversal, entries, reversalStatus);
     }
 
     private ReversalStatus resolveEffectiveStatus(TransactionReversal reversal) {
@@ -127,6 +129,19 @@ public class TransactionReversalService {
             return ReversalStatus.EXPIRED;
         }
         return reversal.getStatus();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReversalResponseDto> getPendingReversalsForRecipient() {
+        String username = securityService.getCurrentUsername();
+        return transactionReversalRepository
+                .findPendingForRecipient(username, ReversalStatus.PENDING, Instant.now())
+                .stream()
+                .map(reversal -> {
+                    TransferEntries entries = resolveTransferEntries(reversal.getOriginalTransaction().getId());
+                    return toReversalResponseDto(reversal, entries, ReversalStatus.PENDING);
+                })
+                .toList();
     }
 
     private User getCurrentUser() {
