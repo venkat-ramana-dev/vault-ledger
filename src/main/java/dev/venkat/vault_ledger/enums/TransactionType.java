@@ -5,6 +5,6 @@ public enum TransactionType {
     INITIAL_DEPOSIT,
     DEPOSIT,
     WITHDRAWAL,
-    TRANSFER
-
+    TRANSFER,
+    REVERSAL
 }

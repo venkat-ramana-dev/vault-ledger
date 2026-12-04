@@ -1,0 +1,27 @@
+package dev.venkat.vault_ledger.controller;
+
+import dev.venkat.vault_ledger.dto.ReversalResponseDto;
+import dev.venkat.vault_ledger.service.TransactionReversalService;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+@RestController
+@RequiredArgsConstructor
+@SecurityRequirement(name = "bearerAuth")
+public class TransactionReversalController {
+
+    private final TransactionReversalService transactionReversalService;
+
+    @PostMapping("/transactions/{transactionId}/reversal-requests")
+    public ResponseEntity<ReversalResponseDto> initiateReversal(@PathVariable UUID transactionId) {
+        ReversalResponseDto response = transactionReversalService.initiateReversal(transactionId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+}

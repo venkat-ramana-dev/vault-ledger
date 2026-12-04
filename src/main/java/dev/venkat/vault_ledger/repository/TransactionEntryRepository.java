@@ -30,6 +30,9 @@ public interface TransactionEntryRepository extends
             Pageable pageable
     );
 
+    @EntityGraph(attributePaths = {"account", "account.user"})
+    List<TransactionEntry> findByTransactionHeaderId(Long headerId);
+
     @Query("""
     SELECT t.account.id AS accountId,
            COALESCE(

@@ -5,9 +5,11 @@ import lombok.Builder;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 
 @Builder
-public record TransferTransactionDto(String fromAccountNumber,
+public record TransferTransactionDto(UUID transactionId,
+                                     String fromAccountNumber,
                                      String fromAccountHolderName,
                                      TransactionType transactionType,
                                      String toAccountNumber,
