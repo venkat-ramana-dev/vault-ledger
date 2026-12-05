@@ -3,6 +3,7 @@ package dev.venkat.vault_ledger.service;
 import dev.venkat.vault_ledger.bootstrap.VaultInitializer;
 import dev.venkat.vault_ledger.dto.*;
 import dev.venkat.vault_ledger.entity.Account;
+import dev.venkat.vault_ledger.entity.AccountBalance;
 import dev.venkat.vault_ledger.entity.TransactionEntry;
 import dev.venkat.vault_ledger.entity.TransactionHeader;
 import dev.venkat.vault_ledger.enums.AccountStatus;
@@ -263,7 +264,9 @@ public class TransactionService {
 
         @Transactional(readOnly = true)
         public BigDecimal getAccountBalance(Long accountId) {
-                return transactionEntryRepository.calculateBalanceByAccountId(accountId);
+                return accountBalanceRepository.findById(accountId)
+                                .map(AccountBalance::getBalance)
+                                .orElseGet(() -> transactionEntryRepository.calculateBalanceByAccountId(accountId));
         }
 
         @Transactional(readOnly = true)

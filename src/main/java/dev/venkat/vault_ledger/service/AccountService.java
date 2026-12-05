@@ -188,19 +188,24 @@ public class AccountService {
                 .map(Account::getId)
                 .toList();
 
-        List<AccountBalanceProjection> balances =
-                transactionService.getAccountBalances(accountIds);
+        List<AccountBalance> balances =
+                accountBalanceRepository.findByAccountIdIn(accountIds);
 
         Map<Long, BigDecimal> balanceMap = new HashMap<>();
 
-        for (AccountBalanceProjection balance : balances) {
+        for (AccountBalance balance : balances) {
             balanceMap.put(balance.getAccountId(), balance.getBalance());
         }
 
-        return accounts.map(account -> AccountMapper.mapToAccountDto(
-                account,
-                balanceMap.getOrDefault(account.getId(), BigDecimal.ZERO)
-        ));
+        return accounts.map(account -> {
+            BigDecimal balance = balanceMap.get(account.getId());
+            if (balance == null) {
+                balance = VaultInitializer.SYSTEM_VAULT_ACCOUNT_NUMBER.equals(account.getAccountNumber())
+                        ? transactionService.getAccountBalance(account.getId())
+                        : BigDecimal.ZERO;
+            }
+            return AccountMapper.mapToAccountDto(account, balance);
+        });
     }
 
     @Transactional
