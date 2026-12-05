@@ -1,6 +1,7 @@
 package dev.venkat.vault_ledger.repository;
 
 import dev.venkat.vault_ledger.entity.TransactionEntry;
+import dev.venkat.vault_ledger.enums.TransactionType;
 import dev.venkat.vault_ledger.projection.AccountBalanceProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,7 +14,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface TransactionEntryRepository extends
@@ -50,4 +53,60 @@ public interface TransactionEntryRepository extends
     GROUP BY t.account.id
     """)
     List<AccountBalanceProjection> calculateBalancesForAccounts(@Param("accountIds") List<Long> accountIds);
+
+    @Query("""
+            SELECT COUNT(t)
+            FROM TransactionEntry t
+            WHERE t.account.id = :accountId
+              AND t.entryDirection = dev.venkat.vault_ledger.enums.EntryDirection.DEBIT
+              AND t.transactionHeader.transactionType = :transactionType
+              AND t.createdAt >= :cutoff
+            """)
+    long countDebitEntriesSince(
+            @Param("accountId") Long accountId,
+            @Param("transactionType") TransactionType transactionType,
+            @Param("cutoff") Instant cutoff
+    );
+
+    @Query("""
+            SELECT MIN(t.createdAt)
+            FROM TransactionEntry t
+            WHERE t.account.id = :accountId
+              AND t.entryDirection = dev.venkat.vault_ledger.enums.EntryDirection.DEBIT
+              AND t.transactionHeader.transactionType = :transactionType
+              AND t.createdAt >= :cutoff
+            """)
+    Optional<Instant> findOldestDebitEntryTimeSince(
+            @Param("accountId") Long accountId,
+            @Param("transactionType") TransactionType transactionType,
+            @Param("cutoff") Instant cutoff
+    );
+
+    @Query("""
+            SELECT COALESCE(SUM(t.amount), 0)
+            FROM TransactionEntry t
+            WHERE t.account.id = :accountId
+              AND t.entryDirection = dev.venkat.vault_ledger.enums.EntryDirection.DEBIT
+              AND t.transactionHeader.transactionType IN :transactionTypes
+              AND t.createdAt >= :cutoff
+            """)
+    BigDecimal sumDebitAmountSince(
+            @Param("accountId") Long accountId,
+            @Param("transactionTypes") List<TransactionType> transactionTypes,
+            @Param("cutoff") Instant cutoff
+    );
+
+    @Query("""
+            SELECT COALESCE(SUM(t.amount), 0)
+            FROM TransactionEntry t
+            WHERE t.account.id = :accountId
+              AND t.entryDirection = dev.venkat.vault_ledger.enums.EntryDirection.DEBIT
+              AND t.transactionHeader.transactionType IN :transactionTypes
+              AND t.createdAt > :after
+            """)
+    BigDecimal sumDebitAmountAfter(
+            @Param("accountId") Long accountId,
+            @Param("transactionTypes") List<TransactionType> transactionTypes,
+            @Param("after") Instant after
+    );
 }
