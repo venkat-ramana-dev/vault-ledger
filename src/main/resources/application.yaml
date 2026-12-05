@@ -30,5 +30,12 @@ jwt:
   secret: ${JWT_SECRET}
   expiration: 3600000
 
+transaction:
+  limits:
+    withdraw-max-count: 3
+    transfer-max-count: 10
+    daily-max-amount: 100000
+    window-hours: 24
+
 server:
   port: 8080

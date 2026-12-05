@@ -22,3 +22,10 @@ bootstrap:
 jwt:
   secret: o0tlahpspUI0WbmEUNMDG4TJgRiNwTG1athXLpNmSy4=
   expiration: 3600000
+
+transaction:
+  limits:
+    withdraw-max-count: 3
+    transfer-max-count: 10
+    daily-max-amount: 100000
+    window-hours: 24

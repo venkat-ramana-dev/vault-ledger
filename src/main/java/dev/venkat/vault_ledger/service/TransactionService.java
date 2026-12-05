@@ -44,6 +44,8 @@ public class TransactionService {
 
         private final AccountAuthorizationService accountAuthorizationService;
 
+        private final TransactionLimitService transactionLimitService;
+
         private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
                         "amount",
                         "createdAt");
@@ -112,6 +114,11 @@ public class TransactionService {
                                                         + " from balance: " + balance);
                 }
 
+                transactionLimitService.validateLimit(
+                                userAccount.getId(),
+                                TransactionType.WITHDRAWAL,
+                                amountDto.amount());
+
                 TransactionHeader savedTransactionHeader = createDoubleEntryTransaction(
                                 TransactionType.WITHDRAWAL,
                                 amountDto.amount(),
@@ -153,6 +160,11 @@ public class TransactionService {
                 Account toAccount = accounts.toAccount();
 
                 validateActiveAndSufficientBalance(fromAccount, toAccount, amount);
+
+                transactionLimitService.validateLimit(
+                                fromAccount.getId(),
+                                TransactionType.TRANSFER,
+                                amount);
 
                 TransactionHeader savedTransactionHeader = createDoubleEntryTransaction(
                                 TransactionType.TRANSFER,
