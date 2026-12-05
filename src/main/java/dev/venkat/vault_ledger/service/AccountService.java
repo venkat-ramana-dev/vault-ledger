@@ -4,12 +4,14 @@ import dev.venkat.vault_ledger.bootstrap.VaultInitializer;
 import dev.venkat.vault_ledger.dto.AccountDto;
 import dev.venkat.vault_ledger.dto.CreateAccountRequestDto;
 import dev.venkat.vault_ledger.entity.Account;
+import dev.venkat.vault_ledger.entity.AccountBalance;
 import dev.venkat.vault_ledger.entity.User;
 import dev.venkat.vault_ledger.enums.AccountStatus;
 import dev.venkat.vault_ledger.enums.TransactionType;
 import dev.venkat.vault_ledger.exception.*;
 import dev.venkat.vault_ledger.mapper.AccountMapper;
 import dev.venkat.vault_ledger.projection.AccountBalanceProjection;
+import dev.venkat.vault_ledger.repository.AccountBalanceRepository;
 import dev.venkat.vault_ledger.repository.AccountRepository;
 import dev.venkat.vault_ledger.specification.AccountSpecifications;
 import dev.venkat.vault_ledger.util.TransactionDescriptionUtil;
@@ -33,6 +35,8 @@ import java.util.*;
 public class AccountService {
 
     private final AccountRepository accountRepository;
+
+    private final AccountBalanceRepository accountBalanceRepository;
 
     private final TransactionService transactionService;
 
@@ -63,6 +67,15 @@ public class AccountService {
         log.info("New account is created successfully. Account Number: {}. Account Holder Name: {}",
                 accountNumber,
                 accountHolderName);
+
+        AccountBalance accountBalance = AccountBalance.builder()
+                .account(savedAccount)
+                .totalCredits(BigDecimal.ZERO)
+                .totalDebits(BigDecimal.ZERO)
+                .balance(BigDecimal.ZERO)
+                .updatedAt(savedAccount.getCreatedAt())
+                .build();
+        accountBalanceRepository.save(accountBalance);
 
         if (createAccountRequestDto.initialDeposit().compareTo(BigDecimal.ZERO) > 0) {
             log.info("Processing initial deposit of {} for account {}",
@@ -175,19 +188,24 @@ public class AccountService {
                 .map(Account::getId)
                 .toList();
 
-        List<AccountBalanceProjection> balances =
-                transactionService.getAccountBalances(accountIds);
+        List<AccountBalance> balances =
+                accountBalanceRepository.findByAccountIdIn(accountIds);
 
         Map<Long, BigDecimal> balanceMap = new HashMap<>();
 
-        for (AccountBalanceProjection balance : balances) {
+        for (AccountBalance balance : balances) {
             balanceMap.put(balance.getAccountId(), balance.getBalance());
         }
 
-        return accounts.map(account -> AccountMapper.mapToAccountDto(
-                account,
-                balanceMap.getOrDefault(account.getId(), BigDecimal.ZERO)
-        ));
+        return accounts.map(account -> {
+            BigDecimal balance = balanceMap.get(account.getId());
+            if (balance == null) {
+                balance = VaultInitializer.SYSTEM_VAULT_ACCOUNT_NUMBER.equals(account.getAccountNumber())
+                        ? transactionService.getAccountBalance(account.getId())
+                        : BigDecimal.ZERO;
+            }
+            return AccountMapper.mapToAccountDto(account, balance);
+        });
     }
 
     @Transactional
