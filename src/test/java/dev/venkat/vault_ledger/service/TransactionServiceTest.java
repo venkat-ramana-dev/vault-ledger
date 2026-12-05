@@ -60,6 +60,9 @@ class TransactionServiceTest {
     @Mock
     private AccountAuthorizationService accountAuthorizationService;
 
+    @Mock
+    private TransactionLimitService transactionLimitService;
+
     @InjectMocks
     private TransactionService transactionService;
 
