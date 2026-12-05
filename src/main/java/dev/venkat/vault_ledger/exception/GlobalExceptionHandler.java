@@ -363,4 +363,36 @@ public class GlobalExceptionHandler {
         log.warn("Data integrity violation: {}", ex.getMessage());
         return new ResponseEntity<>(error, HttpStatus.CONFLICT);
     }
+
+    @ExceptionHandler(DailyCountLimitExceededException.class)
+    public ResponseEntity<ErrorResponse> handleDailyCountLimitExceeded(
+            DailyCountLimitExceededException ex, WebRequest request) {
+
+        ErrorResponse error = new ErrorResponse(
+                Instant.now(),
+                HttpStatus.TOO_MANY_REQUESTS.value(),
+                "DAILY_COUNT_LIMIT_EXCEEDED",
+                ex.getMessage(),
+                request.getDescription(false).replace("uri=", "")
+        );
+
+        log.warn(ex.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    @ExceptionHandler(DailyAmountLimitExceededException.class)
+    public ResponseEntity<ErrorResponse> handleDailyAmountLimitExceeded(
+            DailyAmountLimitExceededException ex, WebRequest request) {
+
+        ErrorResponse error = new ErrorResponse(
+                Instant.now(),
+                HttpStatus.BAD_REQUEST.value(),
+                "DAILY_AMOUNT_LIMIT_EXCEEDED",
+                ex.getMessage(),
+                request.getDescription(false).replace("uri=", "")
+        );
+
+        log.warn(ex.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
 }
