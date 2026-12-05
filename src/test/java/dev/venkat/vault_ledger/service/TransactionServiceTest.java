@@ -21,6 +21,7 @@ import dev.venkat.vault_ledger.exception.InvalidPageRangeException;
 import dev.venkat.vault_ledger.exception.InvalidSizeRangeException;
 import dev.venkat.vault_ledger.exception.SameAccountTransferException;
 import dev.venkat.vault_ledger.projection.AccountBalanceProjection;
+import dev.venkat.vault_ledger.repository.AccountBalanceRepository;
 import dev.venkat.vault_ledger.repository.AccountRepository;
 import dev.venkat.vault_ledger.repository.TransactionEntryRepository;
 import dev.venkat.vault_ledger.repository.TransactionHeaderRepository;
@@ -50,6 +51,9 @@ class TransactionServiceTest {
 
     @Mock
     private AccountRepository accountRepository;
+
+    @Mock
+    private AccountBalanceRepository accountBalanceRepository;
 
     @Mock
     private TransactionHeaderRepository transactionHeaderRepository;
