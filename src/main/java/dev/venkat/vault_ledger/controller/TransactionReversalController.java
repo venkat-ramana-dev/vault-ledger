@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -22,14 +23,19 @@ public class TransactionReversalController {
     private final TransactionReversalService transactionReversalService;
 
     @PostMapping("/transactions/{transactionId}/reversal-requests")
-    public ResponseEntity<ReversalResponseDto> initiateReversal(@PathVariable UUID transactionId) {
-        ReversalResponseDto response = transactionReversalService.initiateReversal(transactionId);
+    public ResponseEntity<ReversalResponseDto> initiateReversal(
+            @PathVariable UUID transactionId,
+            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+        ReversalResponseDto response = transactionReversalService.initiateReversal(transactionId, idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @PostMapping("/reversal-requests/{reversalId}/approve")
-    public ResponseEntity<ReversalResponseDto> approveReversal(@PathVariable UUID reversalId) {
-        ReversalResponseDto response = transactionReversalService.approveReversal(reversalId);
+
+    public ResponseEntity<ReversalResponseDto> approveReversal(
+            @PathVariable UUID reversalId,
+            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+        ReversalResponseDto response = transactionReversalService.approveReversal(reversalId, idempotencyKey);
         return ResponseEntity.ok(response);
     }
 

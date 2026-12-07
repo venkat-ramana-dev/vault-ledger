@@ -1,13 +1,17 @@
 package dev.venkat.vault_ledger.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.venkat.vault_ledger.bootstrap.VaultInitializer;
 import dev.venkat.vault_ledger.dto.*;
 import dev.venkat.vault_ledger.entity.Account;
 import dev.venkat.vault_ledger.entity.AccountBalance;
+import dev.venkat.vault_ledger.entity.IdempotencyRecord;
 import dev.venkat.vault_ledger.entity.TransactionEntry;
 import dev.venkat.vault_ledger.entity.TransactionHeader;
 import dev.venkat.vault_ledger.enums.AccountStatus;
 import dev.venkat.vault_ledger.enums.EntryDirection;
+import dev.venkat.vault_ledger.enums.IdempotencyOperation;
 import dev.venkat.vault_ledger.enums.TransactionType;
 import dev.venkat.vault_ledger.exception.*;
 import dev.venkat.vault_ledger.projection.AccountBalanceProjection;
@@ -24,6 +28,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,12 +55,24 @@ public class TransactionService {
 
         private final TransactionLimitService transactionLimitService;
 
+        private final IdempotencyService idempotencyService;
+
+        private final ObjectMapper objectMapper;
+
         private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
                         "amount",
                         "createdAt");
 
         @Transactional
-        public TransactionDto deposit(String accountNumber, AmountDto amountDto) {
+        public TransactionDto deposit(String accountNumber, AmountDto amountDto, String idempotencyKey) {
+                IdempotencyRecord idempotencyRecord = idempotencyService.claimOrGetExisting(
+                                idempotencyKey,
+                                IdempotencyOperation.DEPOSIT,
+                                accountNumber,
+                                amountDto.amount());
+                if (idempotencyRecord.getResponseStatus() != null) {
+                        return deserialize(idempotencyRecord.getResponseBody(), TransactionDto.class);
+                }
 
                 log.info("Deposit initiated: Account Number: {}. Amount: {}",
                                 accountNumber,
@@ -83,17 +100,34 @@ public class TransactionService {
                 log.info("Deposit completed. Account Number: {}. Amount: {}",
                                 accountNumber,
                                 amountDto.amount());
-                return TransactionDto.builder()
+                TransactionDto response = TransactionDto.builder()
                                 .transactionId(savedTransactionHeader.getReferenceId())
                                 .transactionType(TransactionType.DEPOSIT)
                                 .entryDirection(EntryDirection.CREDIT)
                                 .amount(amountDto.amount())
                                 .createdAt(savedTransactionHeader.getCreatedAt())
                                 .build();
+
+                idempotencyService.saveResponse(
+                                idempotencyRecord,
+                                HttpStatus.OK.value(),
+                                response,
+                                savedTransactionHeader.getReferenceId(),
+                                null);
+
+                return response;
         }
 
         @Transactional
-        public TransactionDto withdraw(String accountNumber, AmountDto amountDto) {
+        public TransactionDto withdraw(String accountNumber, AmountDto amountDto, String idempotencyKey) {
+                IdempotencyRecord idempotencyRecord = idempotencyService.claimOrGetExisting(
+                                idempotencyKey,
+                                IdempotencyOperation.WITHDRAW,
+                                accountNumber,
+                                amountDto.amount());
+                if (idempotencyRecord.getResponseStatus() != null) {
+                        return deserialize(idempotencyRecord.getResponseBody(), TransactionDto.class);
+                }
 
                 log.info("Withdrawal initiated. Account Number: {}. Amount: {}",
                                 accountNumber,
@@ -134,7 +168,7 @@ public class TransactionService {
                 log.info("Withdrawal completed. Account Number: {}. Amount: {}",
                                 accountNumber,
                                 amountDto.amount());
-                return TransactionDto.builder()
+                TransactionDto response = TransactionDto.builder()
                                 .transactionId(savedTransactionHeader.getReferenceId())
                                 .transactionType(TransactionType.WITHDRAWAL)
                                 .entryDirection(EntryDirection.DEBIT)
@@ -142,10 +176,30 @@ public class TransactionService {
                                 .createdAt(savedTransactionHeader.getCreatedAt())
                                 .build();
 
+                idempotencyService.saveResponse(
+                                idempotencyRecord,
+                                HttpStatus.OK.value(),
+                                response,
+                                savedTransactionHeader.getReferenceId(),
+                                null);
+
+                return response;
         }
 
         @Transactional
-        public TransferTransactionDto transfer(String fromAccountNumber, TransferRequestDto transferRequestDto) {
+        public TransferTransactionDto transfer(
+                        String fromAccountNumber,
+                        TransferRequestDto transferRequestDto,
+                        String idempotencyKey) {
+                IdempotencyRecord idempotencyRecord = idempotencyService.claimOrGetExisting(
+                                idempotencyKey,
+                                IdempotencyOperation.TRANSFER,
+                                fromAccountNumber,
+                                transferRequestDto.toAccountNumber(),
+                                transferRequestDto.amount());
+                if (idempotencyRecord.getResponseStatus() != null) {
+                        return deserialize(idempotencyRecord.getResponseBody(), TransferTransactionDto.class);
+                }
 
                 log.info("Transfer initiated. From Account Number: {}. To Account Number: {}. Amount: {}",
                                 fromAccountNumber,
@@ -184,7 +238,7 @@ public class TransactionService {
                                 toAccount.getAccountHolderName(),
                                 amount);
 
-                return TransferTransactionDto.builder()
+                TransferTransactionDto response = TransferTransactionDto.builder()
                                 .transactionId(savedTransactionHeader.getReferenceId())
                                 .fromAccountNumber(fromAccountNumber)
                                 .fromAccountHolderName(fromAccount.getAccountHolderName())
@@ -194,6 +248,23 @@ public class TransactionService {
                                 .amount(amount)
                                 .createdAt(savedTransactionHeader.getCreatedAt())
                                 .build();
+
+                idempotencyService.saveResponse(
+                                idempotencyRecord,
+                                HttpStatus.OK.value(),
+                                response,
+                                savedTransactionHeader.getReferenceId(),
+                                null);
+
+                return response;
+        }
+
+        private <T> T deserialize(String json, Class<T> responseType) {
+                try {
+                        return objectMapper.readValue(json, responseType);
+                } catch (JsonProcessingException ex) {
+                        throw new IllegalStateException("Failed to deserialize cached idempotent response.", ex);
+                }
         }
 
         @Transactional

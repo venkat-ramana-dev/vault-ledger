@@ -18,23 +18,27 @@ public class TransactionController {
 
     @PostMapping("/{accountNumber}/deposit")
     public ResponseEntity<TransactionDto> deposit(@PathVariable String accountNumber,
-                                                  @Valid @RequestBody AmountDto amount) {
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody AmountDto amount) {
 
-        TransactionDto transactionDto = transactionService.deposit(accountNumber, amount);
+        TransactionDto transactionDto = transactionService.deposit(accountNumber, amount, idempotencyKey);
         return ResponseEntity.ok(transactionDto);
     }
 
     @PostMapping("/{accountNumber}/withdraw")
     public ResponseEntity<TransactionDto> withdraw(@PathVariable String accountNumber,
-                                                   @Valid @RequestBody AmountDto amount) {
-        TransactionDto transactionDto = transactionService.withdraw(accountNumber, amount);
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody AmountDto amount) {
+        TransactionDto transactionDto = transactionService.withdraw(accountNumber, amount, idempotencyKey);
         return ResponseEntity.ok(transactionDto);
     }
 
     @PostMapping("/{fromAccountNumber}/transfer")
     public ResponseEntity<TransferTransactionDto> transfer(@PathVariable String fromAccountNumber,
-                                                           @Valid @RequestBody TransferRequestDto transferRequestDto)  {
-        TransferTransactionDto transferTransactionDto = transactionService.transfer(fromAccountNumber, transferRequestDto);
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody TransferRequestDto transferRequestDto) {
+        TransferTransactionDto transferTransactionDto = transactionService.transfer(fromAccountNumber,
+                transferRequestDto, idempotencyKey);
         return ResponseEntity.ok(transferTransactionDto);
     }
 
