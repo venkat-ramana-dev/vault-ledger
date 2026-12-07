@@ -1,12 +1,16 @@
 package dev.venkat.vault_ledger.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.venkat.vault_ledger.dto.ReversalResponseDto;
+import dev.venkat.vault_ledger.entity.IdempotencyRecord;
 import dev.venkat.vault_ledger.entity.TransactionEntry;
 import dev.venkat.vault_ledger.entity.TransactionHeader;
 import dev.venkat.vault_ledger.entity.TransactionReversal;
 import dev.venkat.vault_ledger.entity.User;
 import dev.venkat.vault_ledger.enums.AccountStatus;
 import dev.venkat.vault_ledger.enums.EntryDirection;
+import dev.venkat.vault_ledger.enums.IdempotencyOperation;
 import dev.venkat.vault_ledger.enums.ReversalStatus;
 import dev.venkat.vault_ledger.enums.TransactionType;
 import dev.venkat.vault_ledger.exception.*;
@@ -16,6 +20,7 @@ import dev.venkat.vault_ledger.repository.TransactionReversalRepository;
 import dev.venkat.vault_ledger.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +42,8 @@ public class TransactionReversalService {
     private final UserRepository userRepository;
     private final SecurityService securityService;
     private final TransactionService transactionService;
+    private final IdempotencyService idempotencyService;
+    private final ObjectMapper objectMapper;
 
     /**
      * Initiates a recipient-approved transfer reversal request for the given
@@ -46,7 +53,16 @@ public class TransactionReversalService {
      * already-approved reversal exists for that transfer.
      */
     @Transactional
-    public ReversalResponseDto initiateReversal(UUID originalTransactionId) {
+
+    public ReversalResponseDto initiateReversal(UUID originalTransactionId, String idempotencyKey) {
+        IdempotencyRecord idempotencyRecord = idempotencyService.claimOrGetExisting(
+                idempotencyKey,
+                IdempotencyOperation.REVERSAL_REQUEST,
+                originalTransactionId.toString());
+        if (idempotencyRecord.getResponseStatus() != null) {
+            return deserialize(idempotencyRecord.getResponseBody());
+        }
+
         User currentUser = getCurrentUser();
 
         TransactionHeader originalHeader = transactionHeaderRepository.findByReferenceId(originalTransactionId)
@@ -101,7 +117,17 @@ public class TransactionReversalService {
         log.info("Reversal request {} initiated by {} for transaction {}",
                 savedTransactionReversal.getReferenceId(), currentUser.getUsername(), originalTransactionId);
 
-        return toReversalResponseDto(savedTransactionReversal, entries, savedTransactionReversal.getStatus());
+        ReversalResponseDto response = toReversalResponseDto(
+                savedTransactionReversal, entries, savedTransactionReversal.getStatus());
+
+        idempotencyService.saveResponse(
+                idempotencyRecord,
+                HttpStatus.CREATED.value(),
+                response,
+                null,
+                savedTransactionReversal.getReferenceId());
+
+        return response;
     }
 
     /**
@@ -110,7 +136,16 @@ public class TransactionReversalService {
      * transaction within the same database transaction.
      */
     @Transactional(noRollbackFor = ReversalExpiredException.class)
-    public ReversalResponseDto approveReversal(UUID reversalId) {
+
+    public ReversalResponseDto approveReversal(UUID reversalId, String idempotencyKey) {
+        IdempotencyRecord idempotencyRecord = idempotencyService.claimOrGetExisting(
+                idempotencyKey,
+                IdempotencyOperation.REVERSAL_APPROVAL,
+                reversalId.toString());
+        if (idempotencyRecord.getResponseStatus() != null) {
+            return deserialize(idempotencyRecord.getResponseBody());
+        }
+
         User currentUser = getCurrentUser();
 
         TransactionReversal reversal = transactionReversalRepository.findByReferenceIdForUpdate(reversalId)
@@ -133,6 +168,7 @@ public class TransactionReversalService {
             throw new ReversalConflictException("Reversal request has already been approved.");
         }
         if (reversal.getStatus() == ReversalStatus.EXPIRED) {
+            idempotencyService.deleteClaim(idempotencyRecord);
             throw new ReversalExpiredException("Reversal request has expired.");
         }
 
@@ -140,6 +176,7 @@ public class TransactionReversalService {
         if (now.isAfter(reversal.getExpiresAt())) {
             reversal.setStatus(ReversalStatus.EXPIRED);
             transactionReversalRepository.save(reversal);
+            idempotencyService.deleteClaim(idempotencyRecord);
             throw new ReversalExpiredException("Reversal request has expired.");
         }
 
@@ -158,7 +195,24 @@ public class TransactionReversalService {
         log.info("Reversal request {} approved by {}. Reversal transaction: {}",
                 saved.getReferenceId(), currentUser.getUsername(), reversalHeader.getReferenceId());
 
-        return toReversalResponseDto(saved, entries, ReversalStatus.APPROVED);
+        ReversalResponseDto response = toReversalResponseDto(saved, entries, ReversalStatus.APPROVED);
+
+        idempotencyService.saveResponse(
+                idempotencyRecord,
+                HttpStatus.OK.value(),
+                response,
+                reversalHeader.getReferenceId(),
+                saved.getReferenceId());
+
+        return response;
+    }
+
+    private ReversalResponseDto deserialize(String json) {
+        try {
+            return objectMapper.readValue(json, ReversalResponseDto.class);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Failed to deserialize cached reversal response.", ex);
+        }
     }
 
     @Transactional(readOnly = true)
