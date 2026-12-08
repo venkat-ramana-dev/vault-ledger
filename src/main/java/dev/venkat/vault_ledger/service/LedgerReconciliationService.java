@@ -1,7 +1,9 @@
 package dev.venkat.vault_ledger.service;
 
 import dev.venkat.vault_ledger.bootstrap.VaultInitializer;
+import dev.venkat.vault_ledger.dto.AccountBalanceMismatchDto;
 import dev.venkat.vault_ledger.dto.AccountReconciliationDto;
+import dev.venkat.vault_ledger.dto.FullReconciliationReportDto;
 import dev.venkat.vault_ledger.dto.HeaderMismatchDto;
 import dev.venkat.vault_ledger.dto.TransactionIntegrityReportDto;
 import dev.venkat.vault_ledger.entity.Account;
@@ -32,7 +34,18 @@ public class LedgerReconciliationService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TransactionIntegrityReportDto reconcileTransactions() {
-        List<HeaderMismatchDto> mismatches = transactionHeaderRepository.findMismatchedTransactionHeaders()
+        List<HeaderMismatchDto> mismatches = findTransactionMismatches();
+
+        return TransactionIntegrityReportDto.builder()
+                .checkedAt(Instant.now())
+                .consistent(mismatches.isEmpty())
+                .mismatchCount(mismatches.size())
+                .mismatches(mismatches)
+                .build();
+    }
+
+    private List<HeaderMismatchDto> findTransactionMismatches() {
+        return transactionHeaderRepository.findMismatchedTransactionHeaders()
                 .stream()
                 .map(p -> HeaderMismatchDto.builder()
                         .transactionId(p.getTransactionId())
@@ -43,13 +56,6 @@ public class LedgerReconciliationService {
                         .createdAt(p.getCreatedAt())
                         .build())
                 .toList();
-
-        return TransactionIntegrityReportDto.builder()
-                .checkedAt(Instant.now())
-                .consistent(mismatches.isEmpty())
-                .mismatchCount(mismatches.size())
-                .mismatches(mismatches)
-                .build();
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -102,6 +108,56 @@ public class LedgerReconciliationService {
                 .ledgerDebits(ledgerDebits)
                 .ledgerBalance(ledgerBalance)
                 .matched(matched)
+                .build();
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public FullReconciliationReportDto generateFullReport() {
+        List<HeaderMismatchDto> transactionMismatches = findTransactionMismatches();
+
+        List<AccountBalanceMismatchDto> accountMismatches = accountBalanceRepository
+                .findMismatchedAccountBalances(VaultInitializer.SYSTEM_VAULT_ACCOUNT_NUMBER)
+                .stream()
+                .map(p -> AccountBalanceMismatchDto.builder()
+                        .accountNumber(p.getAccountNumber())
+                        .storedCredits(p.getStoredCredits())
+                        .storedDebits(p.getStoredDebits())
+                        .storedBalance(p.getStoredBalance())
+                        .ledgerCredits(p.getLedgerCredits())
+                        .ledgerDebits(p.getLedgerDebits())
+                        .ledgerBalance(p.getLedgerBalance())
+                        .build())
+                .toList();
+
+        BigDecimal totalUserBalances = accountBalanceRepository
+                .sumUserBalances(VaultInitializer.SYSTEM_VAULT_ACCOUNT_NUMBER);
+
+        Account vaultAccount = accountRepository
+                .findByAccountNumber(VaultInitializer.SYSTEM_VAULT_ACCOUNT_NUMBER)
+                .orElseThrow(() -> new AccountNotFoundException(
+                        "Account not found: " + VaultInitializer.SYSTEM_VAULT_ACCOUNT_NUMBER));
+
+        AccountLedgerSummaryProjection vaultSummary =
+                transactionEntryRepository.summarizeCreditsAndDebitsByAccountId(vaultAccount.getId());
+        BigDecimal vaultBalance = vaultSummary.getTotalCredits().subtract(vaultSummary.getTotalDebits());
+
+        BigDecimal netSystemBalance = totalUserBalances.add(vaultBalance);
+        boolean conservationValid = netSystemBalance.compareTo(BigDecimal.ZERO) == 0;
+        boolean healthy = transactionMismatches.isEmpty()
+                && accountMismatches.isEmpty()
+                && conservationValid;
+
+        return FullReconciliationReportDto.builder()
+                .checkedAt(Instant.now())
+                .healthy(healthy)
+                .transactionMismatchCount(transactionMismatches.size())
+                .transactionMismatches(transactionMismatches)
+                .accountMismatchCount(accountMismatches.size())
+                .accountMismatches(accountMismatches)
+                .totalUserBalances(totalUserBalances)
+                .vaultBalance(vaultBalance)
+                .netSystemBalance(netSystemBalance)
+                .conservationValid(conservationValid)
                 .build();
     }
 }
