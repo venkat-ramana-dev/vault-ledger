@@ -3,6 +3,7 @@ package dev.venkat.vault_ledger.repository;
 import dev.venkat.vault_ledger.entity.TransactionEntry;
 import dev.venkat.vault_ledger.enums.TransactionType;
 import dev.venkat.vault_ledger.projection.AccountBalanceProjection;
+import dev.venkat.vault_ledger.projection.AccountLedgerSummaryProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -109,4 +110,12 @@ public interface TransactionEntryRepository extends
             @Param("transactionTypes") List<TransactionType> transactionTypes,
             @Param("after") Instant after
     );
+
+    @Query("""
+            SELECT COALESCE(SUM(CASE WHEN t.entryDirection = dev.venkat.vault_ledger.enums.EntryDirection.CREDIT THEN t.amount ELSE 0 END), 0) AS totalCredits,
+                   COALESCE(SUM(CASE WHEN t.entryDirection = dev.venkat.vault_ledger.enums.EntryDirection.DEBIT THEN t.amount ELSE 0 END), 0) AS totalDebits
+            FROM TransactionEntry t
+            WHERE t.account.id = :accountId
+            """)
+    AccountLedgerSummaryProjection summarizeCreditsAndDebitsByAccountId(@Param("accountId") Long accountId);
 }
